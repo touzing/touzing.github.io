@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>行政書士試験 問題集</title>
+<style>
+body{font-family:system-ui,"Noto Sans JP",sans-serif;background:#f6f7fb;margin:0;color:#222}
+.app{max-width:960px;margin:auto;padding:24px}
+.card{background:white;border-radius:16px;padding:22px;margin:14px 0;box-shadow:0 6px 20px #0001}
+button{border:0;border-radius:10px;padding:12px 18px;margin:8px;cursor:pointer;background:#2563eb;color:white;font-weight:700}
+button.secondary{background:#64748b}
+button.option{display:block;width:100%;text-align:left;background:#f1f5f9;color:#111;border:2px solid transparent}
+button.option.selected{border-color:#2563eb}
+button.option.correct{background:#dcfce7;border-color:#16a34a}
+button.option.wrong{background:#fee2e2;border-color:#dc2626}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.small{color:#64748b;font-size:.9rem}
+.result-ok{color:#16a34a;font-weight:800}.result-ng{color:#dc2626;font-weight:800}
+textarea{width:100%;height:160px}
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>行政書士試験 問題集</h1>
+  <div id="app" class="card"></div>
+</div>
+
+<script>
+let QUESTIONS=[], cats=[], current=[], idx=0, selected=null, answered=false, log=[];
+
+const $ = id => document.getElementById(id);
+const app = $("app");
+
+function normalize(data){
+  if(Array.isArray(data)) return data;
+  if(data.questions && Array.isArray(data.questions)) return data.questions;
+  throw new Error("JSONは配列、または { questions: [...] } 形式にしてください。");
+}
+
+function init(data){
+  QUESTIONS = normalize(data).filter(q=>q.field && q.q && Array.isArray(q.options));
+  cats = [...new Set(QUESTIONS.map(q=>q.field))];
+  showTop();
+}
+
+function showLoader(){
+  app.innerHTML = `
+    <h2>問題データを読み込む</h2>
+    <p>GeminiのJSONファイルを選択してください。</p>
+    <input type="file" id="file" accept=".json,application/json">
+    <p class="small">またはJSON全文を貼り付け：</p>
+    <textarea id="paste" placeholder='[{"num":1,"field":"..."}]'></textarea>
+    <br><button onclick="loadPaste()">貼り付けたJSONで開始</button>
+  `;
+  $("file").onchange = e=>{
+    const f=e.target.files[0]; if(!f) return;
+    const r=new FileReader();
+    r.onload=()=>{ try{ init(JSON.parse(r.result)); }catch(err){ alert(err.message); } };
+    r.readAsText(f,"utf-8");
+  };
+}
+
+function loadPaste(){
+  try{ init(JSON.parse($("paste").value)); }catch(e){ alert(e.message); }
+}
+
+function showTop(){
+  app.innerHTML = `
+    <h2>カテゴリーを選択</h2>
+    <div class="grid">
+      ${cats.map(c=>{
+        const n=QUESTIONS.filter(q=>q.field===c).length;
+        return `<button onclick="startCat('${esc(c)}')">${c}<br><span class="small">${n}問</span></button>`;
+      }).join("")}
+    </div>
+  `;
+}
+
+function startCat(cat){
+  current = QUESTIONS.filter(q=>q.field===cat);
+  idx=0; log=[]; selected=null; answered=false;
+  showQuestion();
+}
+
+function showQuestion(){
+  const q=current[idx];
+  selected=null; answered=false;
+  app.innerHTML = `
+    <div class="small">${q.field}　${idx+1}/${current.length}</div>
+    <h2>問題 ${q.num ?? idx+1}</h2>
+    <p>${nl(q.q)}</p>
+    ${q.hint ? `<p class="small">ヒント：${q.hint}</p>` : ""}
+    <div id="opts">
+      ${q.options.map((o,i)=>`<button class="option" onclick="selectOpt(${i})">${i+1}. ${nl(o.text)}</button>`).join("")}
+    </div>
+    <div id="judge"></div>
+    <button onclick="judge()">解答する</button>
+    <button class="secondary" onclick="showTop()">TOPに戻る</button>
+  `;
+}
+
+function selectOpt(i){
+  if(answered) return;
+  selected=i;
+  [...document.querySelectorAll(".option")].forEach((b,n)=>b.classList.toggle("selected",n===i));
+}
+
+function judge(){
+  if(selected===null){ alert("選択肢を選んでください。"); return; }
+  if(answered) return;
+  answered=true;
+  const q=current[idx], correct=q.options.findIndex(o=>o.isCorrect);
+  const ok=selected===correct;
+  log.push({q, selected, correct, ok});
+  document.querySelectorAll(".option").forEach((b,i)=>{
+    if(i===correct) b.classList.add("correct");
+    if(i===selected && !ok) b.classList.add("wrong");
+  });
+  $("judge").innerHTML = `
+    <h3 class="${ok?'result-ok':'result-ng'}">${ok?'正解':'不正解'}</h3>
+    <p><b>正解：</b>${correct+1}</p>
+    <p>${q.options[selected]?.memo || ""}</p>
+    ${!ok ? `<p><b>正解肢の解説：</b>${q.options[correct]?.memo || ""}</p>` : ""}
+    <button onclick="next()">次へ</button>
+  `;
+}
+
+function next(){
+  idx++;
+  if(idx>=current.length) showResult();
+  else showQuestion();
+}
+
+function showResult(){
+  const ok=log.filter(x=>x.ok).length;
+  const rate=Math.round(ok/log.length*100);
+  const wrong=log.filter(x=>!x.ok);
+  let evalText = rate>=80 ? "理解は良好です。細かな判例・条文知識の精度を上げましょう。"
+              : rate>=60 ? "基礎はありますが、誤答分野の復習が必要です。"
+              : "重要概念の整理からやり直す必要があります。解説とヒントを重点的に確認してください。";
+  app.innerHTML = `
+    <h2>カテゴリー終了</h2>
+    <p><b>正答率：</b>${ok}/${log.length}問（${rate}%）</p>
+    <h3>評価</h3><p>${evalText}</p>
+    <h3>課題点</h3>
+    ${wrong.length ? `<ul>${wrong.map(x=>`<li>問題${x.q.num ?? ""}：${x.q.hint || "解説を再確認"}</li>`).join("")}</ul>` : "<p>大きな課題はありません。</p>"}
+    <button onclick="showTop()">TOPに戻る</button>
+  `;
+}
+
+function esc(s){return String(s).replaceAll("'","\\'").replaceAll("\\","\\\\")}
+function nl(s){return String(s).replace(/\n/g,"<br>")}
+showLoader();
+</script>
+</body>
+</html>
