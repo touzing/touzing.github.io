@@ -47,7 +47,7 @@ function init(data){
 function showLoader(){
   app.innerHTML = `
     <h2>問題データを読み込む</h2>
-    <p>GeminiのJSONファイルを選択してください。</p>
+    <p>問題集用のJSONファイルを選択してください。</p>
     <input type="file" id="file" accept=".json,application/json">
     <p class="small">またはJSON全文を貼り付け：</p>
     <textarea id="paste" placeholder='[{"num":1,"field":"..."}]'></textarea>
@@ -90,7 +90,8 @@ function showQuestion(){
     <div class="small">${q.field}　${idx+1}/${current.length}</div>
     <h2>問題 ${q.num ?? idx+1}</h2>
     <p>${nl(q.q)}</p>
-    ${q.hint ? `<p class="small">ヒント：${q.hint}</p>` : ""}
+    ${q.hint ? `<button class="secondary" id="hintBtn" onclick="toggleHint()">ヒントを見る</button>
+    <p id="hint" class="small" style="display:none">ヒント：${nl(q.hint)}</p>` : ""}
     <div id="opts">
       ${q.options.map((o,i)=>`<button class="option" onclick="selectOpt(${i})">${i+1}. ${nl(o.text)}</button>`).join("")}
     </div>
@@ -126,6 +127,14 @@ function judge(){
   `;
 }
 
+function toggleHint(){
+  const h=$("hint"), b=$("hintBtn");
+  if(!h) return;
+  const show = h.style.display==="none";
+  h.style.display = show ? "block" : "none";
+  if(b) b.textContent = show ? "ヒントを隠す" : "ヒントを見る";
+}
+
 function next(){
   idx++;
   if(idx>=current.length) showResult();
@@ -149,7 +158,7 @@ function showResult(){
   `;
 }
 
-function esc(s){return String(s).replaceAll("'","\\'").replaceAll("\\","\\\\")}
+function esc(s){return String(s).replaceAll("\\","\\\\").replaceAll("'","\\'")}
 function nl(s){return String(s).replace(/\n/g,"<br>")}
 showLoader();
 </script>
